@@ -11,7 +11,7 @@ export function Categories() {
     const [page, setPage] = useState(1), [search, setSearch] = useState(''); const list = useApi<Page<Category & { productIds: string[] }>>(`/admin/categories?page=${page}&search=${encodeURIComponent(search)}`), parents = useApi<Category[]>('/catalog/categories');
     const [productSearch, setProductSearch] = useState(''), [productIds, setProductIds] = useState<string[]>([]); const products = useApi<ProductPage>('/admin/products?limit=30&search=' + encodeURIComponent(productSearch));
     const [draft, setDraft] = useState({ name: '', slug: '', image: '', parentSlug: '', commission: '10' }), [editing, setEditing] = useState<string | null>(null), [message, setMessage] = useState(''), [busy, setBusy] = useState(false), [deleting, setDeleting] = useState<Category | null>(null), [deleteError, setDeleteError] = useState(''), [reassignCategory, setReassignCategory] = useState('');
-    const [showOrder, setShowOrder] = useState(true); const orderList = useApi<Page<Category>>('/admin/categories?limit=500'); const [orderMessage, setOrderMessage] = useState('');
+    const [showOrder, setShowOrder] = useState(true); const orderList = useApi<Page<Category>>('/admin/categories?limit=100'); const [orderMessage, setOrderMessage] = useState('');
     async function move(id: string, direction: -1 | 1) {
         const items = orderList.data?.items || []; const index = items.findIndex(c => c.id === id); const target = index + direction;
         if (index < 0 || target < 0 || target >= items.length) return;
