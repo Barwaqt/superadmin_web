@@ -44,8 +44,8 @@ export function Analytics(){
 }
 
 /* ------------------------------ Vendors ------------------------------ */
-type VendorDraft={email:string;password:string;phone:string;firstName:string;lastName:string;name:string;slug:string;logo:string;businessType?:string;description:string;city:string;zone:string;address:string;categories:VendorCategoryChoice;bankDetails:VendorPayout};
-const emptyVendor:VendorDraft={email:'',password:'',phone:'',firstName:'',lastName:'',name:'',slug:'',logo:'',description:'',city:'',zone:'',address:'',categories:{categoryIds:[],commissionBps:0,commissionCustom:false},bankDetails:payoutDraft()};
+type VendorDraft={email:string;password:string;phone:string;firstName:string;lastName:string;name:string;slug:string;logo:string;coverImage:string;businessType?:string;description:string;city:string;zone:string;address:string;categories:VendorCategoryChoice;bankDetails:VendorPayout};
+const emptyVendor:VendorDraft={email:'',password:'',phone:'',firstName:'',lastName:'',name:'',slug:'',logo:'',coverImage:'',description:'',city:'',zone:'',address:'',categories:{categoryIds:[],commissionBps:0,commissionCustom:false},bankDetails:payoutDraft()};
 function ShopLogoField({logo,onChange}:{logo?:string|null;onChange:(url:string)=>void}){
  return <div style={{display:'flex',alignItems:'end',gap:14,flexWrap:'wrap',margin:'0 0 14px',padding:'12px',border:'1px solid #e5eaf0',borderRadius:8,background:'#f8fafc'}}>
   <span style={{display:'grid',placeItems:'center',width:60,height:60,borderRadius:10,background:'#fff',border:'1px solid #e5eaf0',overflow:'hidden',flex:'0 0 auto'}}>
@@ -55,11 +55,20 @@ function ShopLogoField({logo,onChange}:{logo?:string|null;onChange:(url:string)=
   {logo&&<button type="button" className="mini-button" onClick={()=>onChange('')}>Remove</button>}
  </div>;
 }
+function ShopCoverField({coverImage,onChange}:{coverImage?:string|null;onChange:(url:string)=>void}){
+ return <div style={{display:'flex',alignItems:'end',gap:14,flexWrap:'wrap',margin:'0 0 14px',padding:'12px',border:'1px solid #e5eaf0',borderRadius:8,background:'#f8fafc'}}>
+  <span style={{display:'grid',placeItems:'center',width:180,height:72,borderRadius:10,background:'#fff',border:'1px solid #e5eaf0',overflow:'hidden',flex:'0 0 auto'}}>
+   {coverImage?<Image src={coverImage} unoptimized alt="Shop cover" width={180} height={72} style={{width:'100%',height:'100%',objectFit:'cover'}}/>:<span className="muted" style={{fontSize:10}}>No cover</span>}
+  </span>
+  <div style={{flex:1,minWidth:180}}><b style={{display:'block',fontSize:12,marginBottom:6}}>Cover image</b><UploadField kind="IMAGE" onUploaded={onChange}/><small className="muted">Wide banner at the top of the storefront page. A wide 16:6 image works best.</small></div>
+  {coverImage&&<button type="button" className="mini-button" onClick={()=>onChange('')}>Remove</button>}
+ </div>;
+}
 export function Vendors(){
  const [editing,setEditing]=useState<Vendor|null>(null);
  const [editCategory,setEditCategory]=useState<VendorCategoryChoice>({categoryIds:[],commissionBps:0,commissionCustom:false});
  const [newPassword,setNewPassword]=useState('');
- async function saveServiceArea(e:React.FormEvent){e.preventDefault();if(!editing)return;setBusy(true);setMessage('');try{await api('/admin/vendors/'+editing.id,'PATCH',{name:editing.name,slug:editing.slug,logo:editing.logo||null,description:editing.description,city:editing.city,zone:editing.zone,address:editing.address,status:editing.status,...(editCategory.categoryIds.length?{categoryIds:editCategory.categoryIds}:{}),commissionBps:editCategory.commissionBps,categoryCommissions:editCategory.categoryCommissions,bankDetails:payoutDraft(editing.bankDetails),...(editing.owner?{owner:{firstName:editing.owner.firstName,lastName:editing.owner.lastName,email:editing.owner.email,phone:editing.owner.phone||null,...(newPassword?{password:newPassword}:{})}}:{})});setEditing(null);list.reload();setNewPassword('');setMessage('Vendor information updated.');}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
+ async function saveServiceArea(e:React.FormEvent){e.preventDefault();if(!editing)return;setBusy(true);setMessage('');try{await api('/admin/vendors/'+editing.id,'PATCH',{name:editing.name,slug:editing.slug,logo:editing.logo||null,coverImage:editing.coverImage||null,description:editing.description,city:editing.city,zone:editing.zone,address:editing.address,status:editing.status,...(editCategory.categoryIds.length?{categoryIds:editCategory.categoryIds}:{}),commissionBps:editCategory.commissionBps,categoryCommissions:editCategory.categoryCommissions,bankDetails:payoutDraft(editing.bankDetails),...(editing.owner?{owner:{firstName:editing.owner.firstName,lastName:editing.owner.lastName,email:editing.owner.email,phone:editing.owner.phone||null,...(newPassword?{password:newPassword}:{})}}:{})});setEditing(null);list.reload();setNewPassword('');setMessage('Vendor information updated.');}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
 
  const [page,setPage]=useState(1);
  const [searchInput,setSearchInput]=useState('');
@@ -79,12 +88,12 @@ export function Vendors(){
  const rows=list.data||[];
  async function toggle(v:Vendor){setBusy(true);setMessage('');try{await api('/admin/vendors/'+v.id,'PATCH',{status:v.status==='APPROVED'?'SUSPENDED':'APPROVED'});list.reload();setMessage(v.status==='APPROVED'?`${v.name} suspended.`:`${v.name} approved.`);}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
  async function commission(v:Vendor){const input=prompt(`Commission percent for ${v.name} (0–100)`,String(v.commissionBps/100));if(input===null)return;const percent=Number(input);if(!Number.isFinite(percent)||percent<0||percent>100){setMessage('Enter a commission percent between 0 and 100.');return;}setBusy(true);setMessage('');try{await api('/admin/vendors/'+v.id,'PATCH',{commissionBps:Math.round(percent*100)});list.reload();setMessage(`${v.name} commission updated to ${percent}%.`);}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
- async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);setMessage('');try{const slug=draft.slug||autoSlug(draft.name);await api('/admin/vendors','POST',{email:draft.email,password:draft.password,phone:draft.phone,firstName:draft.firstName,...(draft.lastName?{lastName:draft.lastName}:{}),name:draft.name,slug,logo:draft.logo||null,...(draft.description?{description:draft.description}:{}),city:draft.city,zone:draft.zone,address:draft.address,categoryIds:draft.categories.categoryIds,commissionBps:draft.categories.commissionBps,categoryCommissions:draft.categories.categoryCommissions,bankDetails:draft.bankDetails});setCreated({name:draft.name,slug,email:draft.email,password:draft.password});setDraft(emptyVendor);setPage(1);setSearchInput('');setSearch('');setStatusFilter('');list.reload();setMessage('Vendor registered and approved. Share the credentials shown with the vendor.');}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
+ async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);setMessage('');try{const slug=draft.slug||autoSlug(draft.name);await api('/admin/vendors','POST',{email:draft.email,password:draft.password,phone:draft.phone,firstName:draft.firstName,...(draft.lastName?{lastName:draft.lastName}:{}),name:draft.name,slug,logo:draft.logo||null,coverImage:draft.coverImage||null,...(draft.description?{description:draft.description}:{}),city:draft.city,zone:draft.zone,address:draft.address,categoryIds:draft.categories.categoryIds,commissionBps:draft.categories.commissionBps,categoryCommissions:draft.categories.categoryCommissions,bankDetails:draft.bankDetails});setCreated({name:draft.name,slug,email:draft.email,password:draft.password});setDraft(emptyVendor);setPage(1);setSearchInput('');setSearch('');setStatusFilter('');list.reload();setMessage('Vendor registered and approved. Share the credentials shown with the vendor.');}catch(e){setMessage((e as Error).message);}finally{setBusy(false);}}
  function closeCreate(){if(busy)return;setCreating(false);setCreated(null);setCopyMessage('');setDraft(emptyVendor);}
  async function copyCredentials(){if(!created)return;try{await navigator.clipboard.writeText(`Barwaqt vendor sign-in\nEmail: ${created.email}\nTemporary password: ${created.password}\nStore slug: ${created.slug}`);setCopyMessage('Credentials copied.');}catch{setCopyMessage('Copy failed. Select the details above and copy them manually.');}}
  return <section className="panel"><div className="panel-heading"><h2><Icon name="store"/>Vendor Registrations</h2><button className="primary" onClick={()=>{setDraft(emptyVendor);setCreated(null);setCopyMessage('');setMessage('');setCreating(true);}}>Add vendor</button></div><div className="filter-row"><input aria-label="Search vendors" placeholder="Search vendor name" value={searchInput} onChange={e=>setSearchInput(e.target.value)}/><select aria-label="Vendor status" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1);}}><option value="">All statuses</option><option value="APPROVED">Approved</option><option value="SUSPENDED">Suspended</option></select><button onClick={list.reload}>Refresh</button></div><p role="status">{message}</p><State loading={list.loading} error={list.error} retry={list.reload}/><div className="table-scroll"><table><thead><tr>{['Vendor','Owner account','Categories','Location','Registered','Commission','Status','Actions'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map(v=><tr key={v.id}><td><b>{v.name}</b><div className="muted">/{v.slug}</div></td><td className="muted">{v.owner?<>{v.owner.firstName} {v.owner.lastName}<br/>{v.owner.email}{v.owner.phone?<><br/>{v.owner.phone}</>:null}</>:'—'}</td><td><div className="muted">{v.categories?.length?v.categories.map(category=>category.name).join(', '):v.category?.name||'Category not assigned'}</div></td><td className="muted">{v.city}<br/>{v.zone}</td><td className="muted">{new Date(v.createdAt).toLocaleDateString()}</td><td><b>{(() => { const commissions = v.categoryCommissions || {}; const cats = v.categories || []; if (!cats.length) return `${v.commissionBps/100}%`; const rates = cats.map(c => (commissions[c.id] ?? c.commissionBps) / 100); const min = Math.min(...rates), max = Math.max(...rates); return min === max ? `${min}%` : `${min}% – ${max}%`; })()}</b></td><td><span className={`status ${v.status==='APPROVED'?'completed':'cancelled'}`}>{v.status}</span></td><td><div className="vendor-actions"><button className="mini-button" disabled={busy} onClick={()=>{setEditing({...v,owner:v.owner?{...v.owner}:undefined});setEditCategory({categoryIds:v.categoryIds?.length?v.categoryIds:v.categoryId?[v.categoryId]:[],commissionBps:v.commissionBps,commissionCustom:Boolean(v.categoryCommissions&&Object.keys(v.categoryCommissions).length),categoryCommissions:v.categoryCommissions||{}});setNewPassword('');setMessage('');}}>Edit</button><button className="mini-button" disabled={busy} onClick={()=>void toggle(v)}>{v.status==='APPROVED'?'Suspend':'Approve'}</button><button className="mini-button" disabled={busy} onClick={()=>void commission(v)}>Commission</button></div></td></tr>)}</tbody></table>{!list.loading&&!rows.length&&<p className="empty">No vendors match. Register the first vendor to get started.</p>}</div><div className="live-actions"><button disabled={page===1} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page}</span><button disabled={(list.data?.length||0)<20} onClick={()=>setPage(p=>p+1)}>Next</button></div>
- {editing&&<div className="modal-backdrop" onClick={()=>!busy&&setEditing(null)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="edit-vendor-title" style={{width:720,maxHeight:'90dvh',overflow:'auto'}} onClick={e=>e.stopPropagation()}><button className="modal-close" aria-label="Close edit vendor" disabled={busy} onClick={()=>setEditing(null)}>×</button><h2 id="edit-vendor-title">Edit vendor information</h2><p><b>{editing.name}</b></p><p className="muted">Checkout requires the customer’s city and zone to match this service area. Changes apply to new checkouts.</p><form onSubmit={saveServiceArea}><div className="form-grid"><label>Business name<input required maxLength={200} value={editing.name} onChange={e=>setEditing({...editing,name:e.target.value,slug:autoSlug(e.target.value)})}/></label><label>Store slug (auto-generated)<input readOnly maxLength={180} value={editing.slug}/></label><label>Status<select value={editing.status} onChange={e=>setEditing({...editing,status:e.target.value})}><option value="APPROVED">Approved</option><option value="SUSPENDED">Suspended</option></select></label></div><ShopLogoField logo={editing.logo} onChange={logo=>setEditing({...editing,logo})}/><VendorLocationFields value={{address:editing.address,city:editing.city,zone:editing.zone}} onChange={location=>setEditing({...editing,...location})}/><p className="muted">The slug follows the business name and cannot be edited.</p><VendorCategoryField value={editCategory} onChange={setEditCategory}/><VendorPayoutFields value={payoutDraft(editing.bankDetails)} onChange={bankDetails=>setEditing({...editing,bankDetails})}/><label>Description<textarea maxLength={5000} value={editing.description||''} onChange={e=>setEditing({...editing,description:e.target.value})}/></label>{editing.owner&&<><h3>Owner account</h3><div className="form-grid">{(['firstName','lastName','email','phone'] as const).map(field=><label key={field}>{({firstName:'First name',lastName:'Last name',email:'Email',phone:'Phone'})[field]}<input required={field!=='lastName'&&field!=='phone'} type={field==='email'?'email':field==='phone'?'tel':'text'} maxLength={field==='email'?254:200} value={editing.owner?.[field]||''} onChange={e=>setEditing({...editing,owner:{...editing.owner!,[field]:e.target.value}})}/></label>)}<label>New password (optional)<PasswordInput type="password" autoComplete="new-password" minLength={12} maxLength={72} value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label></div><p className="muted">Leave the password blank to keep it. Changing email or password signs out existing vendor sessions.</p></>}<p role="alert">{message}</p><div className="live-actions"><button className="primary" disabled={busy||!editing.slug||!editing.city.trim()||!editing.zone.trim()}>{busy?'Saving…':'Save changes'}</button><button type="button" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button></div></form></section></div>}
- {creating&&<div className="modal-backdrop" onClick={()=>{if(!created)closeCreate();}}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="vendor-title" style={{width:640,maxHeight:'90dvh',overflow:'auto'}} onClick={e=>e.stopPropagation()}>{!created&&<button className="modal-close" aria-label="Close dialog" disabled={busy} onClick={closeCreate}>×</button>}{created?<><h2 id="vendor-title">Vendor registered</h2><p><b>{created.name}</b> is approved and can sign in with these credentials.</p><dl className="settlement"><div><dt>Sign-in email</dt><dd>{created.email}</dd></div><div><dt>Temporary password</dt><dd><code>{created.password}</code></dd></div><div><dt>Store slug</dt><dd>/{created.slug}</dd></div></dl><p className="muted">This password is shown only once. Share it with the vendor now; if it is lost, set a new one from Edit.</p><div className="live-actions"><button type="button" className="primary" onClick={()=>void copyCredentials()}>Copy credentials</button><button type="button" onClick={closeCreate}>Done</button></div><p role="status">{copyMessage}</p></>:<><h2 id="vendor-title">Register a new vendor</h2><p className="muted">Creates the vendor owner account (role VENDOR) and an APPROVED store. The owner signs in with these credentials.</p><form onSubmit={submit}><div className="form-grid"><label>Owner first name<input required maxLength={200} value={draft.firstName} onChange={e=>setDraft({...draft,firstName:e.target.value})}/></label><label>Owner last name<input maxLength={200} value={draft.lastName} onChange={e=>setDraft({...draft,lastName:e.target.value})}/></label><label>Owner email<input required type="email" value={draft.email} onChange={e=>setDraft({...draft,email:e.target.value})}/></label><label>Owner phone<input required type="tel" placeholder="+923001234568" value={draft.phone} onChange={e=>setDraft({...draft,phone:e.target.value})}/></label><label>Temporary password<PasswordInput required type="password" minLength={12} maxLength={72} value={draft.password} onChange={e=>setDraft({...draft,password:e.target.value})}/></label></div><hr style={{border:0,borderTop:'1px solid #eef2f6',margin:'18px 0'}}/><div className="form-grid"><label>Business name<input required maxLength={200} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value,slug:autoSlug(e.target.value)})}/></label><label>Store slug (auto-generated)<input readOnly placeholder="gulberg-market" value={draft.slug}/></label></div><p className="muted">The slug follows the business name and cannot be edited.</p><ShopLogoField logo={draft.logo} onChange={logo=>setDraft({...draft,logo})}/><VendorLocationFields value={{address:draft.address,city:draft.city,zone:draft.zone}} onChange={location=>setDraft({...draft,...location})}/><VendorCategoryField value={draft.categories} onChange={categories=>setDraft({...draft,categories})}/><VendorPayoutFields value={draft.bankDetails} onChange={bankDetails=>setDraft({...draft,bankDetails})}/><label>Description<textarea maxLength={5000} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label><div className="live-actions"><button className="primary" disabled={busy||!draft.categories.categoryIds.length||!draft.slug}>{busy?'Registering…':'Register vendor'}</button><button type="button" disabled={busy} onClick={closeCreate}>Cancel</button></div><p role="alert">{message}</p></form></>}</section></div>}
+ {editing&&<div className="modal-backdrop" onClick={()=>!busy&&setEditing(null)}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="edit-vendor-title" style={{width:720,maxHeight:'90dvh',overflow:'auto'}} onClick={e=>e.stopPropagation()}><button className="modal-close" aria-label="Close edit vendor" disabled={busy} onClick={()=>setEditing(null)}>×</button><h2 id="edit-vendor-title">Edit vendor information</h2><p><b>{editing.name}</b></p><p className="muted">Checkout requires the customer’s city and zone to match this service area. Changes apply to new checkouts.</p><form onSubmit={saveServiceArea}><div className="form-grid"><label>Business name<input required maxLength={200} value={editing.name} onChange={e=>setEditing({...editing,name:e.target.value,slug:autoSlug(e.target.value)})}/></label><label>Store slug (auto-generated)<input readOnly maxLength={180} value={editing.slug}/></label><label>Status<select value={editing.status} onChange={e=>setEditing({...editing,status:e.target.value})}><option value="APPROVED">Approved</option><option value="SUSPENDED">Suspended</option></select></label></div><ShopLogoField logo={editing.logo} onChange={logo=>setEditing({...editing,logo})}/><ShopCoverField coverImage={editing.coverImage} onChange={coverImage=>setEditing({...editing,coverImage})}/><VendorLocationFields value={{address:editing.address,city:editing.city,zone:editing.zone}} onChange={location=>setEditing({...editing,...location})}/><p className="muted">The slug follows the business name and cannot be edited.</p><VendorCategoryField value={editCategory} onChange={setEditCategory}/><VendorPayoutFields value={payoutDraft(editing.bankDetails)} onChange={bankDetails=>setEditing({...editing,bankDetails})}/><label>Description<textarea maxLength={5000} value={editing.description||''} onChange={e=>setEditing({...editing,description:e.target.value})}/></label>{editing.owner&&<><h3>Owner account</h3><div className="form-grid">{(['firstName','lastName','email','phone'] as const).map(field=><label key={field}>{({firstName:'First name',lastName:'Last name',email:'Email',phone:'Phone'})[field]}<input required={field!=='lastName'&&field!=='phone'} type={field==='email'?'email':field==='phone'?'tel':'text'} maxLength={field==='email'?254:200} value={editing.owner?.[field]||''} onChange={e=>setEditing({...editing,owner:{...editing.owner!,[field]:e.target.value}})}/></label>)}<label>New password (optional)<PasswordInput type="password" autoComplete="new-password" minLength={12} maxLength={72} value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label></div><p className="muted">Leave the password blank to keep it. Changing email or password signs out existing vendor sessions.</p></>}<p role="alert">{message}</p><div className="live-actions"><button className="primary" disabled={busy||!editing.slug||!editing.city.trim()||!editing.zone.trim()}>{busy?'Saving…':'Save changes'}</button><button type="button" disabled={busy} onClick={()=>setEditing(null)}>Cancel</button></div></form></section></div>}
+ {creating&&<div className="modal-backdrop" onClick={()=>{if(!created)closeCreate();}}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="vendor-title" style={{width:640,maxHeight:'90dvh',overflow:'auto'}} onClick={e=>e.stopPropagation()}>{!created&&<button className="modal-close" aria-label="Close dialog" disabled={busy} onClick={closeCreate}>×</button>}{created?<><h2 id="vendor-title">Vendor registered</h2><p><b>{created.name}</b> is approved and can sign in with these credentials.</p><dl className="settlement"><div><dt>Sign-in email</dt><dd>{created.email}</dd></div><div><dt>Temporary password</dt><dd><code>{created.password}</code></dd></div><div><dt>Store slug</dt><dd>/{created.slug}</dd></div></dl><p className="muted">This password is shown only once. Share it with the vendor now; if it is lost, set a new one from Edit.</p><div className="live-actions"><button type="button" className="primary" onClick={()=>void copyCredentials()}>Copy credentials</button><button type="button" onClick={closeCreate}>Done</button></div><p role="status">{copyMessage}</p></>:<><h2 id="vendor-title">Register a new vendor</h2><p className="muted">Creates the vendor owner account (role VENDOR) and an APPROVED store. The owner signs in with these credentials.</p><form onSubmit={submit}><div className="form-grid"><label>Owner first name<input required maxLength={200} value={draft.firstName} onChange={e=>setDraft({...draft,firstName:e.target.value})}/></label><label>Owner last name<input maxLength={200} value={draft.lastName} onChange={e=>setDraft({...draft,lastName:e.target.value})}/></label><label>Owner email<input required type="email" value={draft.email} onChange={e=>setDraft({...draft,email:e.target.value})}/></label><label>Owner phone<input required type="tel" placeholder="+923001234568" value={draft.phone} onChange={e=>setDraft({...draft,phone:e.target.value})}/></label><label>Temporary password<PasswordInput required type="password" minLength={12} maxLength={72} value={draft.password} onChange={e=>setDraft({...draft,password:e.target.value})}/></label></div><hr style={{border:0,borderTop:'1px solid #eef2f6',margin:'18px 0'}}/><div className="form-grid"><label>Business name<input required maxLength={200} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value,slug:autoSlug(e.target.value)})}/></label><label>Store slug (auto-generated)<input readOnly placeholder="gulberg-market" value={draft.slug}/></label></div><p className="muted">The slug follows the business name and cannot be edited.</p><ShopLogoField logo={draft.logo} onChange={logo=>setDraft({...draft,logo})}/><ShopCoverField coverImage={draft.coverImage} onChange={coverImage=>setDraft({...draft,coverImage})}/><VendorLocationFields value={{address:draft.address,city:draft.city,zone:draft.zone}} onChange={location=>setDraft({...draft,...location})}/><VendorCategoryField value={draft.categories} onChange={categories=>setDraft({...draft,categories})}/><VendorPayoutFields value={draft.bankDetails} onChange={bankDetails=>setDraft({...draft,bankDetails})}/><label>Description<textarea maxLength={5000} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label><div className="live-actions"><button className="primary" disabled={busy||!draft.categories.categoryIds.length||!draft.slug}>{busy?'Registering…':'Register vendor'}</button><button type="button" disabled={busy} onClick={closeCreate}>Cancel</button></div><p role="alert">{message}</p></form></>}</section></div>}
  </section>;
 }
 
@@ -117,7 +126,7 @@ export function Riders(){
 }
 
 /* ------------------------------- Orders ------------------------------- */
-function DetailRow({label,children}:{label:string;children:React.ReactNode}){return <div><dt>{label}</dt><dd style={{whiteSpace:'normal',textAlign:'right'}}>{children}</dd></div>;}
+function OrderRow({label,children}:{label:string;children:React.ReactNode}){return <div><dt>{label}</dt><dd>{children}</dd></div>;}
 type FullProduct={id:string;name:string;description:string;priceMinor:number;stock:number;active:boolean;images:string[];attributes:Record<string,string>;category?:{name:string};vendor?:{name:string;city:string;zone:string};reviews?:{rating:number;comment:string;createdAt:string}[]};
 function ProductDetails({productId,onClose}:{productId:string;onClose:()=>void}){
  const [data,setData]=useState<FullProduct|null>(null);const [error,setError]=useState('');
@@ -133,58 +142,118 @@ export function OrderDetails({id,onClose}:{id:string;onClose:()=>void}){
  const window=o?.order?.deliveryWindow;
  const itemTotal=o?.items.reduce((n,i)=>n+i.unitPriceMinor*i.quantity,0)||0;
  const [selectedProduct,setSelectedProduct]=useState<string|null>(null);
- return <div className="modal-backdrop" onClick={onClose}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="order-details-title" style={{width:860}} onClick={e=>e.stopPropagation()}><button className="modal-close" aria-label="Close order details" onClick={onClose}>×</button><h2 id="order-details-title"><Icon name="orders"/>Order details</h2><State loading={detail.loading} error={detail.error} retry={detail.reload}/>{o&&<>
-  <p className="muted">Shipment ID: <b>{o.id}</b>{o.order?.id&&<> · Order ID: <b>{o.order.id}</b></>} · Placed {new Date(o.createdAt).toLocaleString()}</p>
-  <p><span className={`status ${statusClass(o.status)}`}>{orderLabels[o.status]||o.status}</span>{o.order?.isWspan&&<span className="status cancelled" style={{marginLeft:8}}>WSPAN · {o.order?.cancelledShipments||0} prior cancellations — verify before dispatch</span>}</p>
-  <h3>Customer</h3>
-  <dl className="settlement">
-   <DetailRow label="Name">{customer?`${customer.firstName} ${customer.lastName||''}`.trim():'—'}</DetailRow>
-   <DetailRow label="Email">{customer?.email||'—'}</DetailRow>
-   <DetailRow label="Phone">{customer?.phone||address?.phone||'—'}</DetailRow>
-  </dl>
-  <h3>Delivery location</h3>{address?<dl className="settlement">
-   <DetailRow label="Recipient">{`${address.firstName} ${address.lastName||''}`.trim()||'—'}</DetailRow>
-   <DetailRow label="Contact phone">{address.phone||'—'}</DetailRow>
-   <DetailRow label="Address">{[address.building,address.apartment,address.street].filter(Boolean).join(', ')||'—'}</DetailRow>
-   <DetailRow label="Area / City">{address.zone}, {address.city}</DetailRow>
-   {address.directions&&<DetailRow label="Directions">{address.directions}</DetailRow>}
-   {window&&<DetailRow label="Scheduled slot">{new Date(window.startsAt).toLocaleString()} – {new Date(window.endsAt).toLocaleString()}</DetailRow>}
-   <DetailRow label="Delivery location">{typeof address?.latitude==='number'&&typeof address?.longitude==='number'?<a href={`https://www.google.com/maps?q=${address.latitude},${address.longitude}`} target="_blank" rel="noreferrer">Open in Google Maps ↗</a>:<span className="muted">No exact pin saved — text address only</span>}</DetailRow>
-   {typeof o.latitude==='number'&&typeof o.longitude==='number'&&<DetailRow label="Rider location"><a href={`https://www.google.com/maps?q=${o.latitude},${o.longitude}`} target="_blank" rel="noreferrer">{o.latitude.toFixed(5)}, {o.longitude.toFixed(5)}</a></DetailRow>}
-  </dl>:<p className="muted">No delivery address on this order.</p>}
-  <h3>Payment</h3>
-  <dl className="settlement">
-   <DetailRow label="Method">{o.order?.paymentMethod||'—'}</DetailRow>
-   <DetailRow label="Payment status">{o.order?.payment?.status||'—'}</DetailRow>
-   <DetailRow label="Shipment total">{money(o.totalMinor)}</DetailRow>
-   <DetailRow label="COD collected">{money(o.codCollectedMinor||0)}{o.cashReceived?' · cash received by platform':''}</DetailRow>
-   {o.deliveredAt&&<DetailRow label="Delivered at">{new Date(o.deliveredAt).toLocaleString()}</DetailRow>}
-  </dl>
-  <h3>Vendor / pickup</h3>
-  <dl className="settlement">
-   <DetailRow label="Store">{o.vendor?.name||'—'}</DetailRow>
-   <DetailRow label="Pickup address">{o.vendor?[o.vendor.address,o.vendor.zone,o.vendor.city].filter(Boolean).join(', '):'—'}</DetailRow>
-   <DetailRow label="Vendor ID">{o.vendorId}</DetailRow>
-  </dl>
-  <h3>Rider</h3>
-  {o.rider?<dl className="settlement"><DetailRow label="Name">{`${o.rider.firstName} ${o.rider.lastName||''}`.trim()}</DetailRow><DetailRow label="Phone">{o.rider.phone||'—'}</DetailRow></dl>:<p className="muted">No rider assigned yet.</p>}
-  <h3>Products ({o.items.length})</h3>
-  <div className="table-scroll"><table><thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>{o.items.map(i=><tr key={i.productId}><td>{i.image&&<Image src={i.image} unoptimized alt={i.name} width={48} height={48} style={{borderRadius:8,verticalAlign:'middle',marginRight:8}}/>}<button type="button" className="product-link" onClick={()=>setSelectedProduct(i.productId)} title="View product details"><b>{i.name}</b></button>{i.variantName&&<div className="muted">{i.variantName}</div>}<div className="muted">Product ID: {i.productId}</div></td><td>{i.quantity}</td><td>{money(i.unitPriceMinor)}</td><td>{money(i.unitPriceMinor*i.quantity)}</td></tr>)}</tbody></table></div>
-  <dl className="settlement">
-   <DetailRow label="Items subtotal">{money(itemTotal)}</DetailRow>
-   <DetailRow label="Discount">{money(o.discountMinor||0)}</DetailRow>
-   <DetailRow label="Delivery fee">{money(o.deliveryMinor||0)}</DetailRow>
-   <DetailRow label="Shipment total">{money(o.totalMinor)}</DetailRow>
-   <DetailRow label="Platform commission">{money(o.commissionMinor||0)}</DetailRow>
-   <DetailRow label="Vendor payable">{money(o.payableMinor||0)}</DetailRow>
-  </dl>
-  {o.failureReason&&<p role="alert">Failure reason: {o.failureReason}</p>}
-  <h3>Status history</h3>
-  <ol style={{paddingLeft:20,display:'grid',gap:8,fontSize:12}}>{o.events.map((e,i)=><li key={i}><b>{orderLabels[e.status]||e.status}</b> · {new Date(e.createdAt).toLocaleString()}{e.note&&<div className="muted">{e.note}</div>}</li>)}</ol>
-  {!o.events.length&&<p className="muted">No status events recorded.</p>}
-  {o.proofImage&&<><h3>Delivery photo</h3><p className="muted">Uploaded by the rider when the order was delivered.</p><a href={o.proofImage} target="_blank" rel="noreferrer"><Image src={o.proofImage} unoptimized alt="Delivery photo uploaded by the rider" width={640} height={480} style={{display:'block',width:'100%',maxWidth:640,height:'auto',borderRadius:14,border:'1px solid #d6e2da',marginTop:8}}/></a></>}
- </>}{selectedProduct&&o&&<ProductDetails productId={selectedProduct} onClose={()=>setSelectedProduct(null)}/>}</section></div>;
+ useEffect(()=>{const onKey=(e:KeyboardEvent)=>{if(e.key!=='Escape')return;if(selectedProduct)setSelectedProduct(null);else onClose();};addEventListener('keydown',onKey);return()=>removeEventListener('keydown',onKey);},[selectedProduct,onClose]);
+ const events=o?.events||[];
+ return <div className="order-backdrop" onClick={onClose}>
+  <section className="order-modal" role="dialog" aria-modal="true" aria-labelledby="order-details-title" onClick={e=>e.stopPropagation()}>
+   <header className="order-head">
+    <span className="order-head-icon"><Icon name="orders" size={17}/></span>
+    <div className="order-head-text">
+     <div className="order-head-title">
+      <h2 id="order-details-title">Order details</h2>
+      {o&&<span className={`order-status ${statusClass(o.status)}`}><i/>{orderLabels[o.status]||o.status}</span>}
+      {o?.order?.isWspan&&<span className="order-status cancelled"><i/>WSPAN · {o.order?.cancelledShipments||0} prior cancellations</span>}
+     </div>
+     <p className="order-head-meta">
+      <span>Shipment ID: <b>{o?.id||id}</b></span>
+      {o?.order?.id&&<span>Order ID: <b>{o.order.id}</b></span>}
+      {o&&<span>Placed {new Date(o.createdAt).toLocaleString()}</span>}
+     </p>
+    </div>
+    <button type="button" className="order-close" aria-label="Close order details" onClick={onClose}>×</button>
+   </header>
+   <State loading={detail.loading} error={detail.error} retry={detail.reload}/>
+   {o&&<div className="order-body">
+    <div className="order-col">
+     <section className="order-card">
+      <h3>Customer</h3>
+      <dl className="order-rows">
+       <OrderRow label="Name">{customer?`${customer.firstName} ${customer.lastName||''}`.trim():<span className="order-dim">—</span>}</OrderRow>
+       <OrderRow label="Email">{customer?.email||<span className="order-dim">—</span>}</OrderRow>
+       <OrderRow label="Phone">{customer?.phone||address?.phone||<span className="order-dim">—</span>}</OrderRow>
+      </dl>
+     </section>
+     <section className="order-card">
+      <h3>Delivery location</h3>
+      {address?<dl className="order-rows">
+       <OrderRow label="Recipient">{`${address.firstName} ${address.lastName||''}`.trim()||<span className="order-dim">—</span>}</OrderRow>
+       <OrderRow label="Contact phone">{address.phone||<span className="order-dim">—</span>}</OrderRow>
+       <OrderRow label="Address">{[address.building,address.apartment,address.street].filter(Boolean).join(', ')||<span className="order-dim">—</span>}</OrderRow>
+       <OrderRow label="Area / City">{address.zone}, {address.city}</OrderRow>
+       {address.directions&&<OrderRow label="Directions">{address.directions}</OrderRow>}
+       {window&&<OrderRow label="Scheduled slot">{new Date(window.startsAt).toLocaleString()} – {new Date(window.endsAt).toLocaleString()}</OrderRow>}
+       <OrderRow label="Delivery location">{typeof address.latitude==='number'&&typeof address.longitude==='number'?<a href={`https://www.google.com/maps?q=${address.latitude},${address.longitude}`} target="_blank" rel="noreferrer">Open in Google Maps ↗</a>:<span className="order-dim">No exact pin saved</span>}</OrderRow>
+       {typeof o.latitude==='number'&&typeof o.longitude==='number'&&<OrderRow label="Rider location"><a href={`https://www.google.com/maps?q=${o.latitude},${o.longitude}`} target="_blank" rel="noreferrer">{o.latitude.toFixed(5)}, {o.longitude.toFixed(5)}</a></OrderRow>}
+      </dl>:<p className="order-note">No delivery address on this order.</p>}
+     </section>
+     <section className="order-card">
+      <h3>Payment</h3>
+      <dl className="order-rows">
+       <OrderRow label="Method">{o.order?.paymentMethod||<span className="order-dim">—</span>}</OrderRow>
+       <OrderRow label="Payment status">{o.order?.payment?.status||<span className="order-dim">—</span>}</OrderRow>
+       <OrderRow label="Shipment total">{money(o.totalMinor)}</OrderRow>
+       <OrderRow label="COD collected">{money(o.codCollectedMinor||0)}{o.cashReceived?<span className="order-dim"> · cash received</span>:null}</OrderRow>
+       {o.deliveredAt&&<OrderRow label="Delivered at">{new Date(o.deliveredAt).toLocaleString()}</OrderRow>}
+      </dl>
+     </section>
+    </div>
+    <div className="order-col">
+     <section className="order-card">
+      <h3>Vendor / pickup</h3>
+      <dl className="order-rows">
+       <OrderRow label="Store">{o.vendor?.name||<span className="order-dim">—</span>}</OrderRow>
+       <OrderRow label="Pickup address">{o.vendor?[o.vendor.address,o.vendor.zone,o.vendor.city].filter(Boolean).join(', ')||<span className="order-dim">—</span>:<span className="order-dim">—</span>}</OrderRow>
+       <OrderRow label="Vendor ID">{o.vendorId}</OrderRow>
+      </dl>
+     </section>
+     <section className="order-card">
+      <h3>Rider</h3>
+      {o.rider?<dl className="order-rows">
+       <OrderRow label="Name">{`${o.rider.firstName} ${o.rider.lastName||''}`.trim()}</OrderRow>
+       <OrderRow label="Phone">{o.rider.phone||<span className="order-dim">—</span>}</OrderRow>
+      </dl>:<p className="order-note">No rider assigned yet.</p>}
+     </section>
+     <section className="order-card">
+      <h3>Status history</h3>
+      {events.length?<ol className="order-steps">{events.map((e,i)=><li key={i} className={i===events.length-1?'is-current':undefined}><span className="order-step-dot">{i+1}</span><div className="order-step-text"><b>{orderLabels[e.status]||e.status}</b>{e.note&&<small>{e.note}</small>}</div><time>{new Date(e.createdAt).toLocaleString()}</time></li>)}</ol>:<p className="order-note">No status events recorded.</p>}
+     </section>
+    </div>
+    <section className="order-card order-products">
+     <h3>Products ({o.items.length})</h3>
+     <div className="order-item-head"><span>Product</span><span>Qty</span><span>Unit price</span><span>Line total</span></div>
+     {o.items.map(i=><div className="order-item" key={i.productId}>
+      <div className="order-item-product">
+       <span className="order-item-thumb">{i.image?<Image src={i.image} unoptimized alt={i.name} width={34} height={34}/>:<Icon name="box" size={16}/>}</span>
+       <div>
+        <button type="button" className="order-product-link" onClick={()=>setSelectedProduct(i.productId)} title="View product details">{i.name}</button>
+        {i.variantName&&<p>{i.variantName}</p>}
+        <p>Product ID: {i.productId}</p>
+       </div>
+      </div>
+      <span>{i.quantity}</span>
+      <span>{money(i.unitPriceMinor)}</span>
+      <span>{money(i.unitPriceMinor*i.quantity)}</span>
+     </div>)}
+     <div className="order-totals">
+      <div><span>Items subtotal</span><b>{money(itemTotal)}</b></div>
+      <div><span>Discount</span><b>{money(o.discountMinor||0)}</b></div>
+      <div><span>Delivery fee</span><b>{money(o.deliveryMinor||0)}</b></div>
+      <div><span>Shipment total</span><b>{money(o.totalMinor)}</b></div>
+      <div><span>Platform commission</span><b>{money(o.commissionMinor||0)}</b></div>
+      <div><span>Vendor payable</span><b>{money(o.payableMinor||0)}</b></div>
+     </div>
+    </section>
+    {o.failureReason&&<p className="order-alert" role="alert"><b>Failure reason</b>{o.failureReason}</p>}
+    {o.proofImage&&<section className="order-card order-proof">
+     <h3>Delivery photo</h3>
+     <a href={o.proofImage} target="_blank" rel="noreferrer"><Image src={o.proofImage} unoptimized alt="Delivery photo uploaded by the rider" width={640} height={480}/></a>
+    </section>}
+   </div>}
+  </section>
+  {selectedProduct&&o&&<ProductDetails productId={selectedProduct} onClose={()=>setSelectedProduct(null)}/>}
+ </div>;
 }
+
 export function Orders(){
  const [page,setPage]=useState(1);
  const [status,setStatus]=useState('');
