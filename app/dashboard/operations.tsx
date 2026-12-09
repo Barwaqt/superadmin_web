@@ -11,17 +11,16 @@ export function Categories() {
     const [page, setPage] = useState(1), [search, setSearch] = useState(''); const list = useApi<Page<Category & { productIds: string[] }>>(`/admin/categories?page=${page}&search=${encodeURIComponent(search)}`), parents = useApi<Category[]>('/catalog/categories');
     const [productSearch, setProductSearch] = useState(''), [productIds, setProductIds] = useState<string[]>([]); const products = useApi<ProductPage>('/admin/products?limit=30&search=' + encodeURIComponent(productSearch));
     const [draft, setDraft] = useState({ name: '', slug: '', image: '', parentSlug: '', commission: '10' }), [editing, setEditing] = useState<string | null>(null), [message, setMessage] = useState(''), [busy, setBusy] = useState(false), [deleting, setDeleting] = useState<Category | null>(null), [deleteError, setDeleteError] = useState(''), [reassignCategory, setReassignCategory] = useState('');
-    const [showOrder, setShowOrder] = useState(false); const orderList = useApi<Page<Category>>('/admin/categories?limit=100'); const [orderMessage, setOrderMessage] = useState('');
+    const [showOrder, setShowOrder] = useState(false); const orderList = useApi<Category[]>('/admin/categories/roots'); const [orderMessage, setOrderMessage] = useState('');
     // Only top-level categories appear in the storefront navigation bar, so only they are reordered.
-    const rootOrder = (orderList.data?.items || []).filter(c => !c.parentSlug);
+    // "All products" is a storefront shortcut, not a navigation category.
+    const rootOrder = (orderList.data || []).filter(c => c.slug !== 'all-products');
     async function move(id: string, direction: -1 | 1) {
         const items = rootOrder; const index = items.findIndex(c => c.id === id); const target = index + direction;
         if (index < 0 || target < 0 || target >= items.length) return;
         const roots = items.map(c => c.id); [roots[index], roots[target]] = [roots[target], roots[index]];
-        // Keep subcategories after the parents so their relative order never changes.
-        const ids = [...roots, ...(orderList.data?.items || []).filter(c => c.parentSlug).map(c => c.id)];
         setBusy(true); setOrderMessage('');
-        try { await api('/admin/categories/reorder', 'POST', { ids }); orderList.reload(); list.reload(); parents.reload(); setOrderMessage('Category order saved.'); }
+        try { await api('/admin/categories/reorder', 'POST', { ids: roots }); orderList.reload(); list.reload(); parents.reload(); setOrderMessage('Category order saved.'); }
         catch (e) { setOrderMessage((e as Error).message); } finally { setBusy(false); }
     }
     return <section className="panel"><div className="panel-heading" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, alignItems: 'center' }}><h2>Categories</h2>
