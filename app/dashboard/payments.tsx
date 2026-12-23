@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useState} from 'react';
 import {api,useApi,money} from '../components/commerce-client';
 type Account={id:string;method:string;accountTitle:string;accountNumber:string;bankName:string;instructions:string;active:boolean};
 type Payment={id:string;orderId:string;method:string;amountMinor:number;status:string;gateway?:string|null;accountSnapshot:Account;submissions:{id:string;reference:string;status:string;note:string}[];attempts?:{id:string;status:string;responseCode:string;responseNote:string}[];order:{vendorOrders:{id:string;status:string;totalMinor:number;refunds:{amountMinor:number}[]}[]}};
@@ -8,22 +8,32 @@ type GatewayField={key:string;label:string;envName:string;secret:boolean;require
 type Gateway={gateway:string;label:string;enabled:boolean;configured:boolean;mode:string;callbackUrl:string;callbackReady:boolean;fields:GatewayField[]};
 const TABS=[{key:'BANK_TRANSFER',label:'Bank transfer'},{key:'JAZZCASH',label:'JazzCash'},{key:'EASYPAISA',label:'Easypaisa'}];
 
+type AccountDraft={method:string;accountTitle:string;accountNumber:string;bankName:string;instructions:string;active:boolean};
+
+// Remounts per tab or saved account (see the key prop), so the fields start from
+// the saved account without a setState effect.
+function AccountForm({tab,account,onDone}:{tab:string;account?:Account;onDone:(message:string,ok:boolean)=>void}){
+ const [draft,setDraft]=useState<AccountDraft>(account?{method:account.method,accountTitle:account.accountTitle,accountNumber:account.accountNumber,bankName:account.bankName,instructions:account.instructions,active:account.active}:{...empty,method:tab});
+ const [saving,setSaving]=useState(false);
+ async function saveAccount(e:React.FormEvent){e.preventDefault();setSaving(true);try{await api('/payments/accounts','PUT',{...draft,method:tab});onDone('Collection account saved.',true);}catch(error){onDone((error as Error).message,false);}finally{setSaving(false);}}
+ return <article className="panel"><h3>{TABS.find(t=>t.key===tab)?.label} manual transfer account</h3><p>Use the real platform account or wallet number. These details enable manual transfer with admin verification. They are not used while the online gateway is on.</p><form onSubmit={saveAccount}>{(['accountTitle','accountNumber','bankName','instructions'] as const).map(k=><label key={k}>{({accountTitle:'Platform account title',accountNumber:'Account / IBAN / wallet number',bankName:'Bank name',instructions:'Instructions for customers'})[k]}<input required={k==='accountTitle'||k==='accountNumber'} value={draft[k]} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}<label><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/> Enable manual transfer at checkout</label><button className="primary" disabled={saving}>Save account</button></form></article>;
+}
+
 // One tab per payment method. Each wallet tab holds the online gateway keys and
 // the manual transfer account side by side.
 function PaymentSetup(){
  const accounts=useApi<Account[]>('/payments/accounts');
  const gateways=useApi<Gateway[]>('/payments/gateways');
- const [tab,setTab]=useState('BANK_TRANSFER'),[draft,setDraft]=useState(empty),[keys,setKeys]=useState<Record<string,string>>({});
+ const [tab,setTab]=useState('BANK_TRANSFER'),[keys,setKeys]=useState<Record<string,string>>({});
  const [message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  const account=accounts.data?.find(a=>a.method===tab);
  const gateway=gateways.data?.find(g=>g.gateway===tab);
- useEffect(()=>{setDraft(account?{method:account.method,accountTitle:account.accountTitle,accountNumber:account.accountNumber,bankName:account.bankName,instructions:account.instructions,active:account.active}:{...empty,method:tab});setKeys({});setMessage('');},[tab,accounts.data]); // eslint-disable-line react-hooks/exhaustive-deps
- async function saveAccount(e:React.FormEvent){e.preventDefault();setBusy(true);try{await api('/payments/accounts','PUT',{...draft,method:tab});accounts.reload();setMessage('Collection account saved.');}catch(error){setMessage((error as Error).message);}finally{setBusy(false);}}
+ function pick(key:string){setTab(key);setKeys({});setMessage('');}
  async function saveKeys(){if(!gateway)return;setBusy(true);try{await api('/payments/gateways/'+gateway.gateway,'PUT',{credentials:keys});setKeys({});gateways.reload();setMessage(gateway.label+' keys saved.');}catch(error){setMessage((error as Error).message);}finally{setBusy(false);}}
  async function toggle(target:Gateway){setBusy(true);try{await api('/payments/gateways/'+target.gateway,'PUT',{enabled:!target.enabled});gateways.reload();setMessage(target.label+(target.enabled?' turned off.':' turned on.'));}catch(error){setMessage((error as Error).message);}finally{setBusy(false);}}
- return <section className="panel"><h2>Payment setup</h2><p>Pick a method. Customer funds go to Barwaqt. Vendors are paid separately through Finance settlements.</p><div className="live-actions" role="tablist">{TABS.map(t=><button key={t.key} role="tab" aria-selected={tab===t.key} className={tab===t.key?'primary':''} onClick={()=>setTab(t.key)}>{t.label}</button>)}</div><p role="status">{accounts.loading||gateways.loading?'Loading…':accounts.error||gateways.error||message}</p>
+ return <section className="panel"><h2>Payment setup</h2><p>Pick a method. Customer funds go to Barwaqt. Vendors are paid separately through Finance settlements.</p><div className="live-actions" role="tablist">{TABS.map(t=><button key={t.key} role="tab" aria-selected={tab===t.key} className={tab===t.key?'primary':''} onClick={()=>pick(t.key)}>{t.label}</button>)}</div><p role="status">{accounts.loading||gateways.loading?'Loading…':accounts.error||gateways.error||message}</p>
  {gateway&&<article className="panel"><h3>{gateway.label} online payment · {gateway.enabled?'On':'Off'} · {gateway.mode}</h3><p>{gateway.configured?'All required keys are saved. This gateway can be switched on.':'Some required keys are missing. This gateway cannot be switched on.'} Use {gateway.mode==='LIVE'?'live':'sandbox'} merchant keys for this mode.</p><p>The provider posts the payment result to: <code>{gateway.callbackUrl||'Set PUBLIC_API_URL or PAYMENT_CALLBACK_URL in server/.env'}</code></p>{gateway.fields.map(f=><label key={f.key}>{f.label}{f.required?' *':''}<input type={f.secret?'password':'text'} autoComplete="off" value={keys[f.key]||''} placeholder={f.set?`Saved (${f.source==='ADMIN'?'from admin panel':'from server/.env'})`:'Not set'} onChange={e=>setKeys({...keys,[f.key]:e.target.value})}/><small>Leave empty to keep the saved value. Fallback name in server/.env: {f.envName}</small></label>)}<div className="live-actions"><button className="primary" disabled={busy||!Object.values(keys).some(v=>v.trim())} onClick={()=>void saveKeys()}>Save keys</button><button disabled={busy||(!gateway.enabled&&!gateway.configured)} onClick={()=>void toggle(gateway)}>{gateway.enabled?'Turn off online payment':'Turn on online payment'}</button></div></article>}
- <article className="panel"><h3>{TABS.find(t=>t.key===tab)?.label} manual transfer account</h3><p>Use the real platform account or wallet number. These details enable manual transfer with admin verification. They are not used while the online gateway is on.</p><form onSubmit={saveAccount}>{(['accountTitle','accountNumber','bankName','instructions'] as const).map(k=><label key={k}>{({accountTitle:'Platform account title',accountNumber:'Account / IBAN / wallet number',bankName:'Bank name',instructions:'Instructions for customers'})[k]}<input required={k==='accountTitle'||k==='accountNumber'} value={draft[k]} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}<label><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/> Enable manual transfer at checkout</label><button className="primary" disabled={busy}>Save account</button></form></article>
+ <AccountForm key={tab+':'+(account?.id||'new')} tab={tab} account={account} onDone={(m,ok)=>{if(ok)accounts.reload();setMessage(m);}}/>
  <p role="alert">{accounts.error||gateways.error}</p></section>;
 }
 
